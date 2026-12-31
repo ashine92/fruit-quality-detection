@@ -13,6 +13,11 @@ Hệ thống phân loại **chuối** theo 4 trạng thái từ hình ảnh bề
 
 Kết quả có độ tin cậy dưới ngưỡng được ghi là `Unknown`.
 
+<p align="center">
+  <img src="docs/images/web-dashboard.png" alt="Web Dashboard giám sát theo thời gian thực" width="800">
+  <br><em>Web Dashboard giám sát theo thời gian thực</em>
+</p>
+
 ## Mục lục
 
 - [Tính năng](#tính-năng)
@@ -58,6 +63,16 @@ flowchart LR
     FE -->|REST /api/v1| BE
 ```
 
+<p align="center">
+  <img src="docs/images/system-layers.jpg" alt="Sơ đồ khối tổng quát theo 5 lớp (theo báo cáo)" width="700">
+  <br><em>Sơ đồ khối tổng quát theo 5 lớp (theo báo cáo)</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/edge-deployment.jpg" alt="Huấn luyện trên Azure và triển khai xuống thiết bị biên (thiết kế trong báo cáo)" width="800">
+  <br><em>Huấn luyện trên Azure và triển khai xuống thiết bị biên (thiết kế trong báo cáo)</em>
+</p>
+
 Luồng hoạt động:
 
 1. `realtime.py` đọc khung hình từ camera USB và đẩy video lên backend.
@@ -84,17 +99,48 @@ Luồng hoạt động:
 
 Nguyên mẫu **không có cảm biến hay servo**: camera quét liên tục và việc gạt sản phẩm được thực hiện thủ công.
 
+<p align="center">
+  <img src="docs/images/qualcomm-ai-box.jpg" alt="Qualcomm AI Box" width="420">
+  <br><em>Qualcomm AI Box</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/conveyor-model-3d.jpg" alt="Mô hình 3D băng chuyền" width="420">
+  <br><em>Mô hình 3D băng chuyền</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/conveyor-prototype.jpg" alt="Nguyên mẫu băng chuyền quay tay" width="800">
+  <br><em>Nguyên mẫu băng chuyền quay tay</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/hardware-setup.jpg" alt="AI Box, camera USB và máy giám sát" width="800">
+  <br><em>AI Box, camera USB và máy giám sát</em>
+</p>
+
 ## Mô hình AI
 
 - **Dữ liệu:** bộ "Banana Classification" trên Kaggle, gán nhãn theo thư mục.
+- **Số ảnh trên Custom Vision:** `ripe` 3522, `unripe` 1902, `overripe` 2349, `rotten` 4020.
 - **Loại bài toán:** phân loại ảnh đa lớp (mỗi ảnh một nhãn), miền Food (compact).
 - **Xuất mô hình:** TensorFlow Lite, đặt tại `firmware/app/model.tflite` cùng `labels.txt`.
+
+<p align="center">
+  <img src="docs/images/training-dataset.png" alt="Tập ảnh được gán nhãn trên Azure Custom Vision" width="800">
+  <br><em>Tập ảnh được gán nhãn trên Azure Custom Vision</em>
+</p>
 
 Chỉ số trên Azure Custom Vision (Iteration 2, ngưỡng xác suất 50%):
 
 | Precision | Recall | AP |
 |:---:|:---:|:---:|
 | 97.5% | 97.4% | 99.6% |
+
+<p align="center">
+  <img src="docs/images/model-performance.png" alt="Kết quả đánh giá Iteration 2" width="800">
+  <br><em>Kết quả đánh giá Iteration 2</em>
+</p>
 
 Đây là số liệu đánh giá trên tập dữ liệu huấn luyện của Azure. Độ chính xác trên băng chuyền thực tế, với nhiều điều kiện ánh sáng và góc chụp, chưa được kiểm chứng đầy đủ.
 
@@ -114,6 +160,7 @@ Chỉ số trên Azure Custom Vision (Iteration 2, ngưỡng xác suất 50%):
 │   ├── backend/           # API Express + Socket.IO
 │   ├── frontend/          # Dashboard React
 │   └── database/          # File SQLite (tự tạo khi chạy)
+├── docs/images/           # Hình minh hoạ trích từ báo cáo
 ├── ai/                    # (để trống)
 └── hardware/              # (để trống)
 ```
