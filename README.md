@@ -2,10 +2,6 @@
 
 A system that classifies **bananas** into four quality states from images of their surface. The model is trained on Azure Custom Vision, runs inference on a Qualcomm AI Box (QCS6490) at the edge, and reports results to a real-time web dashboard.
 
-<p align="center">
-  <img src="docs/images/web-dashboard.png" alt="Real-time web dashboard" width="850">
-</p>
-
 | Label | State |
 |---|---|
 | `unripe` | Green skin, not yet ripe |
@@ -20,6 +16,7 @@ Predictions below the confidence threshold are recorded as `Unknown`.
 - [Features](#features)
 - [Architecture](#architecture)
 - [Hardware](#hardware)
+- [Web Dashboard](#web-dashboard)
 - [AI Model](#ai-model)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
@@ -101,6 +98,12 @@ How it works:
 - **Monitoring station:** a laptop or PC running the web dashboard.
 
 The prototype has **no sensors or servos**: the camera scans continuously and sorting is done manually.
+
+## Web Dashboard
+
+<p align="center">
+  <img src="docs/images/web-dashboard.png" alt="Real-time web dashboard" width="850">
+</p>
 
 ## AI Model
 
