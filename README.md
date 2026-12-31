@@ -1,118 +1,249 @@
-# Fruit Quality Detection using Computer Vision and Edge AI
+# Hệ thống phân loại chất lượng trái cây ứng dụng Computer Vision và Edge AI
 
-## Overview
+Đồ án môn **IoT trong nhà máy**, Khoa Viễn thông II, Học viện Công nghệ Bưu chính Viễn thông (cơ sở TP. HCM), 06/2026.
 
-This project aims to develop a **real-time fruit quality classification system** for factory environments. Leveraging Computer Vision and Edge AI technologies, the system enables accurate, automated, and efficient fruit inspection processes to replace traditional manual quality control methods.
+Hệ thống phân loại **chuối** theo 4 trạng thái từ hình ảnh bề mặt. Mô hình được huấn luyện trên Azure Custom Vision, suy luận ngay tại thiết bị biên Qualcomm AI Box (QCS6490), kết quả được giám sát theo thời gian thực trên Web Dashboard.
 
-## Key Features
+| Nhãn | Trạng thái |
+|---|---|
+| `unripe` | Chưa chín, vỏ xanh |
+| `ripe` | Chín đạt chuẩn, vỏ vàng đều |
+| `overripe` | Chín quá, xuất hiện đốm |
+| `rotten` | Hư hỏng, biến đổi cấu trúc hoặc màu sắc |
 
-- Real-time classification of fruits on a conveyor belt.
-- Integration with industrial hardware, including cameras and actuators.
-- AI-powered anomaly/defect detection using deep learning.
-- Visual dashboard for live monitoring and reporting.
-- Edge AI implementation (using Qualcomm AI BOX or similar controllers) to minimize latency and reliance on cloud services.
-- Modular and organized project structure for easy extension and deployment.
+Kết quả có độ tin cậy dưới ngưỡng được ghi là `Unknown`.
 
-## Technologies Used
+## Mục lục
 
-- **JavaScript** (Frontend: ReactJS / Backend: Node.js/Express)
-- **Python** (AI/Computer Vision, data processing)
-- **HTML/CSS**
-- **Dockerfile**
-- **SQLite** (for web app data storage)
+- [Tính năng](#tính-năng)
+- [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
+- [Phần cứng](#phần-cứng)
+- [Mô hình AI](#mô-hình-ai)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Cài đặt và chạy](#cài-đặt-và-chạy)
+- [Cấu hình](#cấu-hình)
+- [API](#api)
+- [Hạn chế và hướng phát triển](#hạn-chế-và-hướng-phát-triển)
+- [Nhóm thực hiện](#nhóm-thực-hiện)
 
-## Directory Structure
+## Tính năng
 
-- `firmware/` — Embedded code, hardware drivers, and firmware for Qualcomm or MCU-based devices.
-- `ai/` — AI and Computer Vision resources (data collection, preprocessing, model training and export to ONNX/TFLite, inference scripts, etc.).
-- `hardware/` — Mechanical design (CAD files), circuit schematics, hardware assembly guides, and wiring diagrams.
-- `web-app/` — Full-stack web application:
-  - `frontend/`: User interface (React) for video streaming and dashboard display.
-  - `backend/`: API server (Node.js/Express) for result storage, coordination, etc.
-  - `cloud/`: Optional cloud integration (database, endpoints, storage, etc.).
+- Phân loại ảnh tại biên bằng TensorFlow Lite, không cần Internet khi suy luận.
+- Truyền video trực tiếp từ camera lên Dashboard qua Socket.IO.
+- Bật/tắt nhận diện từ Dashboard (**Start AI** / **Stop AI**).
+- Thống kê số lượng theo từng nhãn, tỷ lệ đạt và xu hướng theo ngày.
+- Lưu lịch sử kèm ảnh chụp vào SQLite; cho phép gán lại nhãn thủ công và xoá bản ghi.
+- Phân loại ảnh tải lên từ trình duyệt (tối đa 10 ảnh mỗi lần).
 
-> **Note:** Each main directory should provide its own README with quickstart instructions, required dependencies, and deployment tips.
+## Kiến trúc hệ thống
 
-## System Design
+```mermaid
+flowchart LR
+    subgraph Cloud["Azure (huấn luyện)"]
+        CV[Custom Vision] -->|export| TFL[model.tflite]
+    end
+    subgraph Edge["Qualcomm AI Box (QCS6490)"]
+        CAM[Camera USB] --> RT["realtime.py (OpenCV)"]
+        RT -->|HTTP POST ảnh JPEG| API["Flask + TFLite (Docker)"]
+        API -->|JSON nhãn, xác suất| RT
+    end
+    subgraph Server["Máy giám sát"]
+        BE[Node.js + Express] --> DB[(SQLite)]
+        FE[React Dashboard]
+    end
+    TFL -.->|đóng gói container| API
+    RT -->|REST: kết quả, telemetry| BE
+    RT -->|Socket.IO: video| BE
+    BE -->|Socket.IO: video, trạng thái| FE
+    FE -->|REST /api/v1| BE
+```
 
-### Block Diagram Workflow
+Luồng hoạt động:
 
-1. Fruits move along a conveyor belt.
-2. Sensors detect the presence of fruit.
-3. Camera captures images for inspection.
-4. Edge device (e.g., Qualcomm AI BOX) performs image analysis and AI inference.
-5. Device sends control signals to actuators (servos) for sorting defective items.
-6. Operations and statistics are displayed on the live dashboard.
+1. `realtime.py` đọc khung hình từ camera USB và đẩy video lên backend.
+2. Khi nhận diện đang bật, mỗi 5 giây một khung hình được gửi tới API suy luận trong container.
+3. Model trả về xác suất cho 4 nhãn; nhãn cao nhất được chọn, hoặc `Unknown` nếu dưới ngưỡng.
+4. Kết quả và ảnh được gửi về backend để lưu vào SQLite.
+5. Dashboard hiển thị video và số liệu. Người vận hành tự gạt sản phẩm lỗi khỏi băng chuyền.
 
-### Hardware Components
+| Tầng | Công nghệ |
+|---|---|
+| Huấn luyện | Azure Custom Vision |
+| Suy luận | Python 3.9, TensorFlow Lite Runtime, Flask, Docker |
+| Thu nhận ảnh | Python, OpenCV, Socket.IO client |
+| Triển khai biên | Azure IoT Edge, Azure Container Registry |
+| Backend | Node.js, Express, Socket.IO, better-sqlite3 |
+| Frontend | React, Vite, Tailwind CSS, Recharts |
 
-- **Central Processing Unit:** Qualcomm AI BOX or equivalent (supports AI inference and I/O control)
-- **Camera Module:** Sufficient FPS and resolution for real-time detection
-- **Servo Motor:** For physical product sorting
-- **Drivers:** For motor/servo control, attached to actuators
-- **Power Supply:** Separate, interference-isolated supply for controller and motors
-- **Circuit Design:** Schematic and assembly guides provided in `/hardware`
+## Phần cứng
 
-### Software Architecture
+- **Qualcomm AI Box (QCS6490):** Ubuntu 20.04, tản nhiệt thụ động, Ethernet RJ45, USB 3.0.
+- **Camera USB:** gắn cố định trên giá đỡ chữ U, nhìn vuông góc xuống mặt băng chuyền.
+- **Băng chuyền mô hình:** khoảng 30 × 30 cm, truyền động bằng tay quay.
+- **Máy giám sát:** laptop hoặc PC chạy Web Dashboard.
 
-- **On Edge AI Device:**
-  - AI Module: Captures images, pre-processes, executes trained model, classifies results.
-  - Control Module: Manages logic, reads sensors, outputs control signals for actuators.
-  - Synchronization Module: Ensures actions match conveyor belt velocity to accurately sort products.
+Nguyên mẫu **không có cảm biến hay servo**: camera quét liên tục và việc gạt sản phẩm được thực hiện thủ công.
 
-- **Web Dashboard:**
-  - Backend: Node.js/Express (API for receiving and coordinating inference results)
-  - Frontend: ReactJS UI for live video, statistics, system status (displays types and counts of detected/defective fruits).
+## Mô hình AI
 
-## Experimentation and Evaluation
+- **Dữ liệu:** bộ "Banana Classification" trên Kaggle, gán nhãn theo thư mục.
+- **Loại bài toán:** phân loại ảnh đa lớp (mỗi ảnh một nhãn), miền Food (compact).
+- **Xuất mô hình:** TensorFlow Lite, đặt tại `firmware/app/model.tflite` cùng `labels.txt`.
 
-- **Prototype Construction:** Conveyor system assembly, camera/actuator installation, end-to-end integration.
-- **AI Model Training:** Data collection & labeling, augmentation, model selection (e.g., Azure Custom Vision), model export for edge deployment, metrics: accuracy, recall, F1 score, confusion matrix.
-- **System Performance:** Real-time inference speed, resource usage (CPU/RAM/GPU), actuation timing and precision, stability across lighting conditions, dashboard latency.
+Chỉ số trên Azure Custom Vision (Iteration 2, ngưỡng xác suất 50%):
 
-## How to Start the Application
+| Precision | Recall | AP |
+|:---:|:---:|:---:|
+| 97.5% | 97.4% | 99.6% |
 
-1. **Start the Web App**
-   ```bash
-   cd web-app
-   npm install       # Only run once for dependencies
-   npm run dev
-   ```
-2. **Open the Dashboard UI**
-   - Go to: [http://localhost:3000](http://localhost:3000)  
-   - This shows the live dashboard and camera stream.
+Đây là số liệu đánh giá trên tập dữ liệu huấn luyện của Azure. Độ chính xác trên băng chuyền thực tế, với nhiều điều kiện ánh sáng và góc chụp, chưa được kiểm chứng đầy đủ.
 
-3. **Start the Edge Device (Hardware)**
-   - Connect the camera to your edge device.
-   - Run the Python script:
-     ```bash
-     cd firmware
-     python realtime.py
-     ```
-   - The device will begin capturing frames, processing AI inferences, and streaming data to the backend.
+## Cấu trúc thư mục
 
-## Database Management
+```
+.
+├── firmware/              # Mã chạy trên thiết bị biên
+│   ├── app/               # API suy luận (app.py, predict.py, model.tflite, labels.txt)
+│   ├── azureml/           # Script chấm điểm do Custom Vision xuất ra
+│   ├── Dockerfile         # Đóng gói API suy luận
+│   ├── deployment.json    # Manifest triển khai Azure IoT Edge
+│   ├── realtime.py        # Đọc camera, gọi model, gửi dữ liệu về backend
+│   ├── mock_ai.py         # Model giả lập (kết quả ngẫu nhiên) để thử nghiệm
+│   └── check_cam_index.py # Dò index camera
+├── web-app/
+│   ├── backend/           # API Express + Socket.IO
+│   ├── frontend/          # Dashboard React
+│   └── database/          # File SQLite (tự tạo khi chạy)
+├── ai/                    # (để trống)
+└── hardware/              # (để trống)
+```
 
-- Uses SQLite database under `database/fruit_quality.db`.
-- Data is updated automatically in real-time as the edge device runs.
-## Advantages Over Manual Inspection
+## Cài đặt và chạy
 
-- Reduces labor and increases throughput.
-- Improves sorting accuracy and repeatability.
-- Supports inline, real-time visualization for operators.
+Yêu cầu: Node.js 20 trở lên, Python 3.9 trở lên, Docker (nếu chạy model thật).
 
-## Future Development
+### 1. Web Dashboard
 
-- Expand datasets to cover additional fruit types.
-- Support for multiple camera modules.
-- Cloud-based reporting and predictive analytics.
-- AI model optimization for speed and accuracy.
-- Industrial deployment-ready enhancements.
+```bash
+cd web-app
+npm install
+npm run dev
+```
 
-## Project License
+Dashboard chạy tại <http://localhost:3000>, backend tại cổng `5000`.
 
-This project is for academic, research, and educational use.
+### 2. API suy luận
 
----
+Chạy model thật bằng Docker (trên AI Box hoặc máy có Docker), từ thư mục gốc của repo:
 
-**For more technical details, please refer to sub-folder READMEs and source code comments.**
+```bash
+docker build -t fruit-classifier firmware
+```
+
+```bash
+docker run -d -p 8080:8080 fruit-classifier
+```
+
+Kiểm tra với ảnh mẫu:
+
+```bash
+curl -X POST http://localhost:8080/image -F imageData=@firmware/banana_test.jpg
+```
+
+Nếu chỉ muốn thử giao diện mà không cần model, dùng bản giả lập (cổng `5001`):
+
+```bash
+pip install flask
+```
+
+```bash
+python firmware/mock_ai.py
+```
+
+### 3. Thu nhận ảnh từ camera
+
+```bash
+pip install opencv-python numpy requests "python-socketio[client]"
+```
+
+Trước khi chạy, sửa phần `CONFIG` trong `firmware/realtime.py` cho đúng mạng của bạn (xem [Cấu hình](#cấu-hình)).
+
+Trên AI Box với camera USB:
+
+```bash
+python firmware/realtime.py
+```
+
+Trên laptop với webcam:
+
+```bash
+python firmware/realtime.py --laptop
+```
+
+Sau đó mở tab **Dashboard** và bấm **Start AI**.
+
+## Cấu hình
+
+Trong `firmware/realtime.py`:
+
+| Biến | Giá trị hiện tại | Ghi chú |
+|---|---|---|
+| `BACKEND_API_URL` | `http://10.42.0.1:5000/api/v1/inferences` | Đổi sang IP máy giám sát, hoặc `localhost` nếu chạy cùng máy |
+| `BACKEND_SOCKET_URL` | `http://10.42.0.1:5000` | Như trên |
+| `MODEL_URL` | `http://localhost:8080/image` | Dùng `http://127.0.0.1:5001/image` cho bản giả lập |
+| `INFERENCE_INTERVAL` | `5.0` | Số giây giữa hai lần phân loại |
+| `CONFIDENCE_THRESHOLD` | `0.50` | Ngưỡng cho luồng camera |
+
+Biến môi trường của backend (có thể đặt trong `web-app/backend/.env.development`):
+
+| Biến | Mặc định | Ghi chú |
+|---|---|---|
+| `PORT` | `5000` | Frontend đang trỏ cố định tới cổng này |
+| `AI_MODEL_URL` | `http://10.42.0.10:8080/image` | Model dùng cho tab **Classify** |
+| `CONFIDENCE_THRESHOLD` | `0.70` | Ngưỡng cho tab **Classify** |
+
+## API
+
+Tiền tố `/api/v1`:
+
+| Phương thức | Đường dẫn | Chức năng |
+|---|---|---|
+| `GET` | `/stats` | Tổng số, tỷ lệ đạt, số lượng theo nhãn |
+| `GET`, `POST` | `/telemetry` | Trạng thái và FPS của thiết bị |
+| `GET`, `POST` | `/inferences` | Đọc lịch sử, ghi kết quả mới |
+| `PATCH`, `DELETE` | `/inferences/:id/label` | Gán hoặc bỏ nhãn thủ công |
+| `DELETE` | `/inferences/:id`, `/inferences`, `/inferences/all` | Xoá một, nhiều hoặc toàn bộ bản ghi |
+| `POST` | `/inferences/cleanup` | Dọn bản ghi không còn ảnh |
+| `POST` | `/snapshots` | Lưu ảnh chụp từ Dashboard |
+| `POST` | `/classify` | Phân loại ảnh tải lên |
+
+## Hạn chế và hướng phát triển
+
+**Hạn chế**
+
+- Dữ liệu huấn luyện chưa đủ đa dạng về điều kiện ánh sáng và góc chụp.
+- Băng chuyền và cơ cấu gạt còn thủ công.
+- Hệ thống mới được thử trong môi trường có kiểm soát, chưa đánh giá trong sản xuất thực tế.
+- Chỉ đánh giá đặc trưng bề mặt của chuối, không xét chất lượng bên trong quả.
+
+**Hướng phát triển**
+
+- Mở rộng dữ liệu và hỗ trợ thêm nhiều loại nông sản.
+- Dùng nhiều camera và cảm biến để loại bỏ điểm mù.
+- Đồng bộ dữ liệu lên đám mây để phân tích xu hướng chất lượng.
+- Tự động hoá cơ cấu chấp hành, giao tiếp qua PLC hoặc Modbus.
+
+## Nhóm thực hiện
+
+Lớp D22CQCI01-N. Giảng viên hướng dẫn: **Nguyễn Văn Hiền**.
+
+| Thành viên | Vai trò |
+|---|---|
+| Nguyễn Ngọc Hồng Ánh (nhóm trưởng) | Edge AI & Firmware |
+| Phan Ngọc Ngân | Frontend |
+| Nguyễn Thiện Hưng | Backend |
+| Võ Thị Kim Thoa | Hardware |
+
+## Giấy phép
+
+Dự án phục vụ mục đích học tập và nghiên cứu.
